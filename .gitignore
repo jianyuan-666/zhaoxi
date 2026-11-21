@@ -1,0 +1,20 @@
+# 操作系统
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# 构建中间产物
+build/
+dist/
+*.tmp
+*.log
+
+# 编辑器
+.idea/
+.vscode/
