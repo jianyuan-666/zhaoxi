@@ -4,6 +4,7 @@
 
 - `assets/www/index.html`：由 `tools/build_apk.py` 在打包时把 `index.html`、`styles.css`、`app.js` 内联成单文件；
 - `MainActivity.java`：加载这个页面，提供复制、导出备份、导入备份的原生能力；
+- 页面里的 `<input type="file" accept="image/*" multiple>`（添加/编辑备忘、待办时选图）通过 `WebChromeClient.onShowFileChooser` 接管，用系统文件选择器（SAF）选图后回传 `Uri[]`；不需要相机权限或 FileProvider；
 - 页面以 `loadDataWithBaseURL("https://app.zhaoxi.local/", ...)` 加载，localStorage 会持久化在 App 自己的数据目录里；
 - 每次保存同时写入 `SharedPreferences`（`zhaoxi_state`），启动时优先从原生读取，作为数据持久化的兜底；
 - 不申请任何权限（没有 INTERNET），完全离线。
@@ -11,12 +12,12 @@
 ## 产物
 
 ```
-apk/朝夕-v1.0.0.apk      ← 中文名，直接发手机安装
-apk/zhaoxi-v1.0.0.apk    ← 同一文件的 ASCII 文件名副本
+apk/朝夕-v1.1.0.apk      ← 中文名，直接发手机安装
+apk/zhaoxi-v1.1.0.apk    ← 同一文件的 ASCII 文件名副本
 ```
 
 - package：`com.zhaoxi.app`
-- versionCode / versionName：`1` / `1.0.0`
+- versionCode / versionName：`2` / `1.1.0`
 - minSdk / targetSdk：`23`（Android 6.0）/ `34`
 - 已用 `apksigner` 校验通过 v1 + v2 + v3 签名。
 
@@ -81,3 +82,16 @@ python tools/build_apk.py
 | `pickBackup()` | 打开系统文件选择器，读取 JSON 后回调 `window.__zhaoxiReceiveBackup(text)` |
 
 页面里对应的改动在 `app.js` 的 `nativeBridge` 分支，网页版没有这个对象时会自动回退到浏览器下载 / 文件选择。
+
+## 图片选择（`<input type="file">`）
+
+页面里点「添加图片」时会出现 `<input type="file" accept="image/*" multiple>`，WebView 默认不会弹选择器。
+`MainActivity` 里做了两件事：
+
+1. `AppWebChromeClient.onShowFileChooser`：保存 `ValueCallback<Uri[]>`，用 `ACTION_GET_CONTENT` +
+   `CATEGORY_OPENABLE` + `EXTRA_ALLOW_MULTIPLE` 拉起系统选择器（requestCode `1003`）；
+2. `onActivityResult`：多选读 `data.getClipData()`、单选读 `data.getData()`，回传 `Uri[]`；
+   取消或异常回传 `null`，`onDestroy` 里也会兜底回传，避免页面 input 一直挂起。
+
+选中的图片由页面 JS 用 `FileReader` 读成 dataURL 再压缩后存进 localStorage，不写入 App 私有目录，
+也不需要存储权限或相机权限。

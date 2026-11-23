@@ -1,6 +1,6 @@
 /* 朝夕 · 离线缓存 Service Worker
    策略：网络优先，失败时用缓存；缓存只做离线兜底，升级 App 后不必手动清缓存。 */
-const CACHE = 'zhaoxi-v3';
+const CACHE = 'zhaoxi-v4';
 const CORE = [
   './',
   './index.html',

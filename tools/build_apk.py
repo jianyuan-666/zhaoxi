@@ -14,7 +14,7 @@
 用法：
   python tools/build_apk.py
 产物：
-  apk/朝夕-v1.0.0.apk
+  apk/朝夕-v1.1.0.apk
 """
 from __future__ import annotations
 
@@ -45,8 +45,9 @@ DEFAULT_TOOLCHAIN = Path(tempfile.gettempdir()) / "zhaoxi-apk" / "toolchain"
 KEYSTORE = ANDROID_DIR / "keystore" / "zhaoxi.keystore"
 KEY_ALIAS = "zhaoxi"
 KEY_PASS = "zhaoxi2026"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0"
 APK_NAME = f"朝夕-v{APP_VERSION}.apk"
+ASCII_APK_NAME = f"zhaoxi-v{APP_VERSION}.apk"
 MIN_SDK = "23"
 TARGET_SDK = "34"
 
@@ -326,13 +327,18 @@ def build() -> Path:
     out_dir.mkdir(exist_ok=True)
     final = out_dir / APK_NAME
     shutil.copy2(signed, final)
-    ascii_copy = out_dir / "zhaoxi-v1.0.0.apk"
+    ascii_copy = out_dir / ASCII_APK_NAME
     shutil.copy2(signed, ascii_copy)
     digest = hashlib.sha256(final.read_bytes()).hexdigest()
+    (out_dir / "SHA256.txt").write_text(
+        f"{APK_NAME}: {digest}\n{ASCII_APK_NAME}: {digest}\n",
+        encoding="utf-8",
+    )
     log("")
     log(f"完成：{final}")
     log(f"  大小：{final.stat().st_size / 1024 / 1024:.2f} MB")
     log(f"  SHA-256：{digest}")
+    log(f"  副本：{ascii_copy}")
     return final
 
 

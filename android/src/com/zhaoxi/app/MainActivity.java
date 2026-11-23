@@ -13,6 +13,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.webkit.JavascriptInterface;
 import android.webkit.JsResult;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -36,9 +37,12 @@ public class MainActivity extends Activity {
 
     private static final int REQUEST_SAVE_BACKUP = 1001;
     private static final int REQUEST_OPEN_BACKUP = 1002;
+    private static final int REQUEST_PICK_IMAGES = 1003;
 
     private WebView webView;
     private String pendingBackupJson;
+    /** 页面 <input type="file"> 的待回调；同一时间最多一个 */
+    private ValueCallback<Uri[]> fileChooserCallback;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -139,6 +143,54 @@ public class MainActivity extends Activity {
             builder.show();
             return true;
         }
+
+        /**
+         * 页面里的 <input type="file" accept="image/*" multiple> 在 WebView 里默认没有反应，
+         * 必须在这里接管：用 SAF（ACTION_GET_CONTENT）拉起系统图片选择器。
+         */
+        @Override
+        public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> filePathCallback,
+                                         FileChooserParams params) {
+            if (fileChooserCallback != null) {
+                fileChooserCallback.onReceiveValue(null);
+                fileChooserCallback = null;
+            }
+            fileChooserCallback = filePathCallback;
+            try {
+                Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("image/*");
+                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                startActivityForResult(Intent.createChooser(intent, "选择图片"), REQUEST_PICK_IMAGES);
+                return true;
+            } catch (Exception e) {
+                fileChooserCallback = null;
+                filePathCallback.onReceiveValue(null);
+                Toast.makeText(MainActivity.this, "无法打开图片选择器", Toast.LENGTH_SHORT).show();
+                return false;
+            }
+        }
+    }
+
+    /** 把图片选择结果回传给页面的 input；取消或异常时回传 null */
+    private void deliverFileChooserResult(int resultCode, Intent data) {
+        ValueCallback<Uri[]> callback = fileChooserCallback;
+        fileChooserCallback = null;
+        if (callback == null) return;
+
+        Uri[] uris = null;
+        if (resultCode == RESULT_OK && data != null) {
+            ClipData clip = data.getClipData();
+            if (clip != null && clip.getItemCount() > 0) {
+                uris = new Uri[clip.getItemCount()];
+                for (int i = 0; i < clip.getItemCount(); i++) {
+                    uris[i] = clip.getItemAt(i).getUri();
+                }
+            } else if (data.getData() != null) {
+                uris = new Uri[] { data.getData() };
+            }
+        }
+        callback.onReceiveValue(uris);
     }
 
     /** 暴露给页面 JS 的原生能力 */
@@ -212,6 +264,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        // 图片选择必须先处理：多选时 data.getData() 可能为 null
+        if (requestCode == REQUEST_PICK_IMAGES) {
+            deliverFileChooserResult(resultCode, data);
+            return;
+        }
         if (resultCode != RESULT_OK || data == null || data.getData() == null) {
             if (requestCode == REQUEST_SAVE_BACKUP) pendingBackupJson = null;
             return;
@@ -274,6 +331,11 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        // 没回传的 file chooser callback 会让页面 input 一直挂起，这里兜底回传 null
+        if (fileChooserCallback != null) {
+            fileChooserCallback.onReceiveValue(null);
+            fileChooserCallback = null;
+        }
         if (webView != null) {
             webView.removeJavascriptInterface("ZhaoxiAndroid");
             webView.destroy();
